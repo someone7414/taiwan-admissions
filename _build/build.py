@@ -147,7 +147,7 @@ def score_inputs():
   <div class="fields">{a}</div>
   <div class="form-foot">
     <button type="button" class="btn ghost" id="clear">{Z("清除", "Clear")}</button>
-    <p class="hint">{Z("成績只存在你的瀏覽器，不會上傳。", "Scores stay in your browser and are never uploaded.")}</p>
+    <p class="hint">{Z("成績只存在你的瀏覽器，不會上傳。", "Scores stay in your browser and are never uploaded")}</p>
   </div>
 </form>
 """
@@ -157,6 +157,7 @@ HOME_BODY = score_inputs() + f"""
 <section class="card" id="standing" hidden>
   <h2>{Z("你在 115 學測的位置", "Where you stand on the 2026 GSAT")}</h2>
   <div class="standing" id="standingList"></div>
+  <p class="hint" style="margin:16px 0 0">{Z("黃銅刻度由左到右是 115 學測的底標、後標、均標、前標、頂標", "Brass ticks mark the 2026 GSAT bottom, lower, mean, upper and top standards, left to right")}</p>
 </section>
 
 <section id="results" aria-live="polite">
@@ -274,6 +275,7 @@ HOME_JS = r"""
     Array.prototype.forEach.call(document.querySelectorAll("#verdictSeg button"), function (b) {
       var k = b.dataset.v; b.setAttribute("data-n", counts[k]);
     });
+    ADM.segMove(document.getElementById("verdictSeg"));
     if (verdict !== "all") rows = rows.filter(function (x) { return x.v === verdict; });
     // most competitive first: cutoff as a share of the maximum possible total
     rows.sort(function (a, b) { return b.pct - a.pct; });
@@ -420,7 +422,7 @@ def school_page(si, s):
 <div class="card stat-row">
   <div><span class="stat">{len(ds)}</span>{Z("個分發系組", "departments")}</div>
   <div><span class="stat">{sum(d["n"] or 0 for d in ds)}</span>{Z("115 錄取人數", "admitted in 2026")}</div>
-  <div><span class="stat">{hi:.0f}–{lo:.0f}</span>{Z("最低錄取分數範圍", "cutoff range")}</div>
+  <div><span class="stat">{lo:.0f}–{hi:.0f}</span>{Z("最低錄取分數範圍", "cutoff range")}</div>
 </div>
 <div class="card">
   <div class="table-scroll tall"><table class="school-table">
@@ -544,8 +546,8 @@ def layout(p):
     bmc = (f'<script data-name="BMC-Widget" data-cfasync="false" src="https://cdnjs.buymeacoffee.com/1.0.0/widget.prod.min.js" '
            f'data-id="{CONFIG["bmc_id"]}" data-description="Support me on Buy me a coffee!" data-message="" '
            f'data-color="#5F7FFF" data-position="Right" data-x_margin="18" data-y_margin="18"></script>' if CONFIG["bmc_id"] else "")
-    support = (f'<div class="card support">{Z("這個工具幫你省下查資料的時間了嗎？請我喝杯咖啡，支持每年更新分數。", "Did this save you hours of digging through PDFs? Buy me a coffee to keep the data updated every year.", "p")}'
-               f'<a class="bmc" href="https://www.buymeacoffee.com/{CONFIG["bmc_id"]}" rel="noopener" target="_blank">☕ Buy me a coffee</a></div>'
+    support = (f'<div class="card support">{Z("每年八月依大學分發委員會的 PDF 更新分數。請我喝杯咖啡，支持這份更新。", "Cutoffs are updated every August from the official UAC PDFs. A coffee helps keep that going.", "p")}'
+               f'<a class="bmc" href="https://www.buymeacoffee.com/{CONFIG["bmc_id"]}" rel="noopener" target="_blank"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v2M14 2v2M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/></svg>Buy me a coffee</a></div>'
                if CONFIG["bmc_id"] else "")
     ld = {"@context": "https://schema.org", "@type": "WebSite" if is_home else "WebPage",
           "name": p["title_zh"], "alternateName": p["title_en"], "url": url, "inLanguage": ["zh-TW", "en"],

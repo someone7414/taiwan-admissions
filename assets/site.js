@@ -95,18 +95,43 @@ window.ADM = (function () {
       cmp.set(a); return true;
     }
   };
+  var cmpA = {
+    get: function () { try { return JSON.parse(localStorage.getItem("adm-cmp-a") || "[]"); } catch (e) { return []; } },
+    set: function (a) { try { localStorage.setItem("adm-cmp-a", JSON.stringify(a.slice(0, 4))); } catch (e) {} document.dispatchEvent(new CustomEvent("cmpchange")); },
+    toggle: function (c) {
+      var a = cmpA.get(), i = a.indexOf(c);
+      if (i >= 0) a.splice(i, 1);
+      else { if (a.length >= 4) { toast(TW.t("個人申請最多比較 4 個系組", "You can compare up to 4 applications")); return false; } a.push(c); }
+      cmpA.set(a); return true;
+    }
+  };
+  var cacheA = null, waitA = [];
+  function loadA(cb) {
+    if (cacheA) return cb(cacheA);
+    waitA.push(cb);
+    if (waitA.length > 1) return;
+    fetch(root() + "assets/apply.json").then(function (r) { return r.json(); }).then(function (d) {
+      cacheA = d; waitA.forEach(function (f) { f(d); }); waitA = [];
+    });
+  }
   function syncStars() {
     var a = cmp.get();
     Array.prototype.forEach.call(document.querySelectorAll("[data-star]"), function (b) {
       var on = a.indexOf(b.getAttribute("data-star")) >= 0;
       b.classList.toggle("on", on); b.textContent = on ? "★" : "☆"; b.setAttribute("aria-pressed", on);
     });
-    Array.prototype.forEach.call(document.querySelectorAll("[data-cmp-count]"), function (n) { n.textContent = a.length ? a.length : ""; });
+    var b2 = cmpA.get();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-astar]"), function (b) {
+      var on = b2.indexOf(b.getAttribute("data-astar")) >= 0;
+      b.classList.toggle("on", on); b.textContent = on ? "★" : "☆"; b.setAttribute("aria-pressed", on);
+    });
+    var n = a.length + b2.length;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-cmp-count]"), function (x) { x.textContent = n ? n : ""; });
   }
   document.addEventListener("click", function (e) {
-    var b = e.target.closest && e.target.closest("[data-star]");
+    var b = e.target.closest && e.target.closest("[data-star],[data-astar]");
     if (!b) return;
-    cmp.toggle(b.getAttribute("data-star"));
+    if (b.hasAttribute("data-astar")) cmpA.toggle(b.getAttribute("data-astar")); else cmp.toggle(b.getAttribute("data-star"));
   });
   document.addEventListener("cmpchange", function () { syncStars(); renderSheet(true); });
   document.addEventListener("langchange", function () { renderSheet(false); });
@@ -146,12 +171,15 @@ window.ADM = (function () {
   }
   function renderSheet(animate) {
     if (!sheet) return;
-    var ids = cmp.get(), want = ids.length > 0 && !/\/compare\/$/.test(location.pathname);
-    load(function (D) {
+    var ids = cmp.get(), aids = cmpA.get(), want = ids.length + aids.length > 0 && !/\/compare\/$/.test(location.pathname);
+    load(function (D) { (aids.length ? loadA : function (cb) { cb(null); })(function (A) {
       list.innerHTML = ids.map(function (c) {
         var d = D.d.find(function (x) { return x[0] === c; }); if (!d) return "";
         return '<li><span><b>' + esc(D.schools[d[1]][0]) + "</b> " + esc(d[2]) + '</span><span class="num">' + f(d[5]) + '</span><button type="button" class="star on" data-star="' + c + '" aria-label="' + TW.t("移除", "Remove") + '">★</button></li>';
-      }).join("");
+      }).join("") + (A ? aids.map(function (c) {
+        var d = A.d.find(function (x) { return x[0] + (x[3] || "") === c; }); if (!d) return "";
+        return '<li><span><b>' + esc(A.schools[d[1]][0]) + "</b> " + esc(d[2]) + (d[3] ? " (" + d[3] + ")" : "") + ' <small class="muted">' + TW.t("個人申請", "Application") + '</small></span><span class="num">' + (d[7][0] ? d[7][0][0] + " " + d[7][0][1] : "—") + '</span><button type="button" class="star on" data-astar="' + c + '" aria-label="' + TW.t("移除", "Remove") + '">★</button></li>';
+      }).join("") : "");
       measure();
       if (want && !shown) { // enter from below, along the same path it leaves by
         shown = true; sheet.hidden = false; measure();
@@ -162,7 +190,7 @@ window.ADM = (function () {
         stop = spring(y, sheet.offsetHeight + 24, 0, { damping: 1, response: 0.32 }, setY, function () { sheet.hidden = true; });
       } else if (shown) animateTo(open ? 0 : closedY, 0, false); // retarget from wherever it is now
       if (shown && animate && !open) { sheet.classList.remove("nudge"); void sheet.offsetWidth; sheet.classList.add("nudge"); }
-    });
+    }); });
   }
   function initSheet() {
     sheet = document.getElementById("sheet"); list = document.getElementById("sheetList");
@@ -211,6 +239,36 @@ window.ADM = (function () {
   }
   document.addEventListener("langchange", function () { Array.prototype.forEach.call(document.querySelectorAll(".seg"), segMove); });
 
-  return { load: load, weights: weights, max: max, f: f, chg: chg, delta: delta, row: row, cmp: cmp,
+  // field-of-study chips; the selection lives in ?f= and is shared across pages
+  function fsel(G) {
+    var p = new URLSearchParams(location.search).get("f"), keys;
+    if (p != null) keys = p.split(",").filter(Boolean);
+    else { try { keys = JSON.parse(localStorage.getItem("adm-f") || "[]"); } catch (e) { keys = []; } }
+    var m = 0; G.forEach(function (g, i) { if (keys.indexOf(g[0]) >= 0) m |= 1 << i; }); return m;
+  }
+  function chips(el, G, cb) {
+    var mask = fsel(G);
+    function paint() {
+      el.innerHTML = '<button type="button" class="chip" data-i="-1" aria-pressed="' + !mask + '">' + TW.t("全部領域", "All fields") + "</button>" +
+        G.map(function (g, i) { return '<button type="button" class="chip" data-i="' + i + '" aria-pressed="' + !!(mask & (1 << i)) + '">' + TW.t(g[1], g[2]) + "</button>"; }).join("");
+    }
+    function save() {
+      var keys = G.filter(function (g, i) { return mask & (1 << i); }).map(function (g) { return g[0]; });
+      try { localStorage.setItem("adm-f", JSON.stringify(keys)); } catch (e) {}
+      var u = new URLSearchParams(location.search);
+      if (keys.length) u.set("f", keys.join(",")); else u.delete("f");
+      var qs = u.toString(); history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+    }
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest(".chip"); if (!b) return;
+      var i = +b.dataset.i; mask = i < 0 ? 0 : mask ^ (1 << i);
+      save(); paint(); cb(mask);
+    });
+    document.addEventListener("langchange", paint);
+    paint(); if (mask) save();
+    return function () { return mask; };
+  }
+
+  return { load: load, loadA: loadA, cmpA: cmpA, chips: chips, weights: weights, max: max, f: f, chg: chg, delta: delta, row: row, cmp: cmp,
     syncStars: syncStars, initSheet: initSheet, segMove: segMove, SUBJ_EN: SUBJ_EN, AST: AST };
 })();

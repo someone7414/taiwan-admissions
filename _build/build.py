@@ -86,11 +86,40 @@ CAC_SI = {c: i for i, (c, _) in enumerate(CAC_SCHOOLS)}
 STD_IDX = {"頂": 0, "前": 1, "均": 2, "後": 3, "底": 4}
 
 
+# Fields of study for the filter chips, matched on department names (a department can sit in several)
+GROUPS = [
+    ("me", "機械・航太", "Mechanical & aerospace", r"機械|機電|動力|航太|航空|車輛|船舶|造船|輪機|系統工程|精密|飛機|機器人|工程科學|系統科學|太空"),
+    ("ee", "電機・電子・光電", "Electrical & electronics", r"電機|電子|光電|半導體|電信|通訊|微電子|積體電路|控制|奈米|電力|能源|光學|照明|機器人"),
+    ("cs", "資訊・AI", "Computing & AI", r"資訊|資工|電腦|軟體|人工智慧|智慧計算|數位|網路|資料科學|資安|大數據|多媒體|程式|APCS"),
+    ("chem", "化工・材料", "Chemical & materials", r"化工|化學工程|材料|高分子|紡織|纖維|冶金"),
+    ("civil", "土木・建築・環境", "Civil, architecture & environment", r"土木|營建|建築|水利|環境|測量|空間|都市|景觀|地政|防災|海洋工程|河海|水土保持|資源工程|土地資源|城市發展|消防"),
+    ("sci", "數理・自然科學", "Maths & sciences", r"數學|統計|精算|物理|(?<!生物)化學(?!工程)|天文|地球科學|大氣|海洋|地質|地理|理學院"),
+    ("bio", "生命・農・食品", "Life sciences, agriculture & food", r"生命|生物|生科|農|園藝|森林|動物|植物|昆蟲|畜|水產|漁|食品|獸醫|生態|生技|生醫|生化"),
+    ("med", "醫藥・護理・健康", "Medicine, nursing & health", r"醫|藥|護理|牙|復健|治療|公共衛生|營養|放射|呼吸|聽力|健康|長期照|照護|衛生|保健|美容|化妝品|香粧品|化粧品"),
+    ("biz", "商管・財金", "Business & finance", r"管理|企業|企管|經營|行銷|財務|金融|會計|保險|貿易|國企|(?<!諮)商|運輸|物流|不動產|財稅|財經|經營|人力資源|勞動|勞工"),
+    ("hosp", "觀光・餐旅・休閒", "Tourism & hospitality", r"觀光|餐|旅|休閒|飯店|烘焙|廚藝|會展"),
+    ("econ", "經濟・法政", "Economics, law & politics", r"經濟|法律|法學|財經法|政治|公共行政|行政|外交|國際事務|公共事務|警|犯罪|國家安全|國際關係|兩岸|海事|財政|東亞|民族|大陸事務"),
+    ("soc", "社會・心理", "Social sciences & psychology", r"社會|社工|心理|輔導|諮商|人類學|家庭|兒童|性別|族群|原住民"),
+    ("edu", "教育", "Education", r"教育|師資|幼兒|師範|教學|學習科學"),
+    ("hum", "文史哲", "Humanities", r"中文|中國文學|國文|文學|歷史|史學|哲學|宗教|華語|人文|文化|圖書|檔案|古典|客家|臺灣|台灣"),
+    ("lang", "外語", "Languages", r"外國語|外文|外語|英語|英文|英美|日文|日語|日本|德|法文|法語|法國|西班牙|俄|韓|阿拉伯|東南亞|歐洲|翻譯|語言|語文|斯拉夫|土耳其"),
+    ("art", "傳播・設計・藝術", "Media, design & arts", r"傳播|新聞|廣告|廣播|廣電|設計|藝術|音樂|美術|戲劇|舞蹈|影|動畫|圖文|創意|表演|視覺|劇場|國樂|書畫|時尚|工藝|雕塑"),
+    ("sport", "體育・運動", "Sport", r"體育|運動|競技|球類|技擊"),
+    ("open", "不分系・跨領域", "Undeclared & interdisciplinary", r"不分系|學士班|招生|希望組|書院|跨域|展翅|屯蒙|柳川|研修|生死|西灣南星|智慧生活|創新科技|國際溝通"),
+]
+RX = [(k, re.compile(rx)) for k, _, _, rx in GROUPS]
+def mask_of(name):
+    m = 0
+    for i, (k, rx) in enumerate(RX):
+        if rx.search(name): m |= 1 << i
+    return m
+
+
 def cac_row(code, gender, quota, req, steps, over):
     return [code, CAC_SI[code[:3]], CAC_NAMES["names"][code], gender, quota,
             [STD_IDX.get(x) for x in req[:6]], "" if req[6] == "-" else req[6],
             [[re.match(r"(\D+)(\d+)$", t).group(1), int(re.match(r"(\D+)(\d+)$", t).group(2))] for t in steps.split()],
-            over]
+            over, mask_of(CAC_NAMES["names"][code])]
 
 
 APPLY = [cac_row(*r) for r in CAC["rows"]]
@@ -104,8 +133,8 @@ def write_data():
         "schools": [[s["name"], s["kind"], s["slug"]] for s in SCHOOLS],
         # code, school index, dept, weights "國1.5 英1.25", admitted, min, tie-break, min114, admitted114, same weights in 114
         "d": [[d["c"], d["si"], d["d"], " ".join(f"{a}{b:g}" for a, b in d["w"]), d["n"], d["min"], d["tie"],
-               d["min114"], d["n114"], 1 if d["same"] else 0] for d in DEPTS],
-        "std": GSAT_STD,
+               d["min114"], d["n114"], 1 if d["same"] else 0, mask_of(d["d"])] for d in DEPTS],
+        "std": GSAT_STD, "g": [[k, zh, en] for k, zh, en, _ in GROUPS],
     }
     with open(os.path.join(ROOT, "assets", "data.json"), "w", encoding="utf-8") as f:
         json.dump(compact, f, ensure_ascii=False, separators=(",", ":"))
@@ -113,7 +142,7 @@ def write_data():
         "v": DATA_CHECKED,
         "schools": [[name, kind_of(name), code] for code, name in CAC_SCHOOLS],
         # code, school index, dept, gender, quota, 檢定 per 國英數A數B社自 (0 頂 … 4 底, null none), 英聽, [[subjects, min]], 超額篩選
-        "d": APPLY, "sp": APPLY_SP, "std": GSAT_STD,
+        "d": APPLY, "sp": APPLY_SP, "std": GSAT_STD, "g": [[k, zh, en] for k, zh, en, _ in GROUPS],
     }
     with open(os.path.join(ROOT, "assets", "apply.json"), "w", encoding="utf-8") as f:
         json.dump(apply, f, ensure_ascii=False, separators=(",", ":"))
@@ -143,6 +172,15 @@ PAGES = []
 def page(slug, title_zh, title_en, desc_zh, desc_en, body, script="", kind="page", nav=""):
     PAGES.append(dict(slug=slug, title_zh=title_zh, title_en=title_en, desc_zh=desc_zh, desc_en=desc_en,
                       body=body, script=script, kind=kind, nav=nav))
+
+
+CHIP_CSS = """<style>
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.chip { font: inherit; font-size: .82rem; font-weight: 500; padding: 5px 10px; border-radius: var(--radius-ctl); border: 2px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.chip:hover { border-color: var(--ink); }
+.chip:active { transform: scale(.96); }
+.chip[aria-pressed="true"] { background: var(--pop, var(--accent)); color: var(--pop-ink, #fff); border-color: var(--ink); }
+</style>"""
 
 
 def score_inputs():
@@ -202,6 +240,7 @@ HOME_BODY = score_inputs() + f"""
     <input id="rq" type="search" placeholder="篩選學校或科系 / Filter">
     <select id="rkind"><option value="">公私立 / Any</option><option value="pub">國立・市立 / Public</option><option value="pri">私立 / Private</option></select>
   </div>
+  <div class="chips" id="fchips"></div>{CHIP_CSS}
   <p class="empty" id="resEmpty">{Z("輸入分科測驗成績後，這裡會列出 115 年最低錄取分數在你分數附近的系組。分發入學每個系組都至少採計一科分科測驗。只有學測成績？看 <a href=\"../\">個人申請篩選落點</a>。", "Enter your Advanced Subjects Test scores to see departments whose 2026 cutoff is near your score. Every department in this round counts at least one Advanced Subjects Test subject. Only have GSAT scores? See <a href=\"../\">personal application screening</a>.")}</p>
   <ol class="dept-list" id="resList"></ol>
   <button type="button" class="btn ghost more-btn" id="resMore" hidden>{Z("顯示更多", "Show more")}</button>
@@ -224,7 +263,7 @@ HOME_JS = r"""
   var inputs = Array.prototype.slice.call(form.querySelectorAll("input"));
   var KEY = "adm-scores";
   try { var s = JSON.parse(localStorage.getItem(KEY) || "{}"); inputs.forEach(function (i) { if (s[i.id] != null) i.value = s[i.id]; }); if (inputs.some(function (i) { return i.dataset.g60 && i.value; })) document.getElementById("g60box").open = true; } catch (e) {}
-  var verdict = "all", limit = 60, DATA = null;
+  var verdict = "all", limit = 60, DATA = null, fm = function () { return 0; };
   var LABEL = { safe: ["穩上", "Safe"], target: ["可上", "Likely"], reach: ["衝刺", "Reach"] };
   var STD_NAMES = [["頂標", "Top"], ["前標", "Upper"], ["均標", "Mean"], ["後標", "Lower"], ["底標", "Bottom"]];
 
@@ -297,6 +336,7 @@ HOME_JS = r"""
       var sch = DATA.schools[d[1]];
       if (kind && sch[1] !== kind) return;
       if (q && (sch[0] + d[2]).toLowerCase().indexOf(q) < 0) return;
+      if (fm() && !(d[10] & fm())) return;
       rows.push({ d: d, tot: tot, m: m, v: v, est: est, pct: d[5] / max });
     });
     var counts = { all: rows.length, safe: 0, target: 0, reach: 0 };
@@ -331,7 +371,7 @@ HOME_JS = r"""
   document.getElementById("clear").addEventListener("click", function () { inputs.forEach(function (i) { i.value = ""; }); render(); });
   ["input", "change"].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.target.closest && (e.target.closest("#scores") || e.target.closest(".filters"))) { limit = 60; render(); } }); });
   document.addEventListener("langchange", render);
-  ADM.load(function (d) { DATA = d; ADM.segMove(document.getElementById("verdictSeg")); render(); });
+  ADM.load(function (d) { DATA = d; fm = ADM.chips(document.getElementById("fchips"), d.g, function () { limit = 60; lastSig = ""; render(); }); ADM.segMove(document.getElementById("verdictSeg")); render(); });
 })();
 """
 
@@ -343,6 +383,7 @@ SEARCH_BODY = f"""
     <select id="ssubj"><option value="">{'採計科目 / Any subject'}</option>{"".join(f'<option value="{k}">採計 {zh} / {en}</option>' for k, zh, en in AST)}</select>
     <select id="ssort"><option value="min">分數高到低 / Cutoff high → low</option><option value="minasc">分數低到高 / Cutoff low → high</option><option value="chg">變化最大 / Biggest change</option><option value="code">代碼 / Code</option></select>
   </div>
+  <div class="chips" id="fchips" style="margin:14px 0 0"></div>{CHIP_CSS}
   <p class="count" id="scount" aria-live="polite"></p>
 </div>
 <ol class="dept-list" id="slist"></ol>
@@ -351,7 +392,7 @@ SEARCH_BODY = f"""
 
 SEARCH_JS = r"""
 (function () {
-  var DATA = null, limit = 50, q = document.getElementById("sq");
+  var DATA = null, limit = 50, q = document.getElementById("sq"), fm = function () { return 0; };
   var params = new URLSearchParams(location.search); if (params.get("q")) q.value = params.get("q");
   function render() {
     if (!DATA) return;
@@ -360,6 +401,7 @@ SEARCH_JS = r"""
     var rows = DATA.d.filter(function (d) {
       var s = DATA.schools[d[1]], hay = (s[0] + " " + d[2] + " " + d[0]).toLowerCase();
       if (kind && s[1] !== kind) return false;
+      if (fm() && !(d[10] & fm())) return false;
       if (subj && ADM.weights(d[3]).every(function (w) { return w[0] !== subj; })) return false;
       return terms.every(function (t) { return hay.indexOf(t) >= 0; });
     });
@@ -374,14 +416,18 @@ SEARCH_JS = r"""
   ["sq", "skind", "ssubj", "ssort"].forEach(function (id) { document.getElementById(id).addEventListener("input", function () { limit = 50; render(); }); });
   document.getElementById("smore").addEventListener("click", function () { limit += 50; render(); });
   document.addEventListener("langchange", render);
-  ADM.load(function (d) { DATA = d; render(); });
+  ADM.load(function (d) { DATA = d; fm = ADM.chips(document.getElementById("fchips"), d.g, function () { limit = 50; render(); }); render(); });
 })();
 """
 
 COMPARE_BODY = f"""
 <div class="card compare-card">
-  <p class="empty" id="cEmpty">{Z("還沒有加入任何系組。在<a href=\"../search/\">搜尋</a>或<a href=\"../admissions/\">分發落點</a>按 ☆ 加入，最多 4 個。", "Nothing to compare yet. Tap ☆ in <a href=\"../search/\">search</a> or <a href=\"../admissions/\">your results</a> to add up to 4.")}</p>
+  <p class="empty" id="cEmpty">{Z("還沒有加入任何系組。在<a href=\"../\">個人申請</a>、<a href=\"../admissions/\">分發落點</a>或<a href=\"../search/\">搜尋</a>按 ☆ 加入，各最多 4 個。", "Nothing to compare yet. Tap ☆ in <a href=\"../\">applications</a>, <a href=\"../admissions/\">admissions round</a> or <a href=\"../search/\">search</a> to add up to 4 of each.")}</p>
   <div class="table-scroll compare-scroll"><table class="compare" id="ctable"></table></div>
+</div>
+<div class="card compare-card" id="aCard" hidden>
+  <h2>{Z("個人申請第一階段", "Personal application, first stage")}</h2>
+  <div class="table-scroll compare-scroll"><table class="compare" id="atable"></table></div>
 </div>
 """
 
@@ -393,7 +439,7 @@ COMPARE_JS = r"""
   function render() {
     if (!DATA) return;
     var ids = ADM.cmp.get(), ds = ids.map(function (c) { return DATA.d.find(function (d) { return d[0] === c; }); }).filter(Boolean);
-    document.getElementById("cEmpty").hidden = ds.length > 0;
+    document.getElementById("cEmpty").hidden = ds.length > 0 || ADM.cmpA.get().length > 0;
     var t = document.getElementById("ctable");
     if (!ds.length) { t.innerHTML = ""; return; }
     var subj = [];
@@ -428,6 +474,41 @@ COMPARE_JS = r"""
   document.addEventListener("langchange", render);
   ADM.load(function (d) { DATA = d; render(); });
 })();
+(function () {
+  var A = null, STDN = ["頂標", "前標", "均標", "後標", "底標"], SUBJ = ["國", "英", "數A", "數B", "社", "自"];
+  function render() {
+    if (!A) return;
+    var ids = ADM.cmpA.get(), ds = ids.map(function (c) { return A.d.find(function (d) { return d[0] + (d[3] || "") === c; }); }).filter(Boolean);
+    var t = document.getElementById("atable");
+    document.getElementById("aCard").hidden = !ds.length;
+    if (ds.length) document.getElementById("cEmpty").hidden = true;
+    if (!ds.length) { t.innerHTML = ""; return; }
+    var g = {}; try { var s = JSON.parse(localStorage.getItem("adm-scores") || "{}"); Object.keys(s).forEach(function (k) { var m = k.match(/^g-(.+)$/); if (m && s[k] !== "") g[m[1]] = Math.round(+s[k]); }); } catch (e) {}
+    function cell(f) { return ds.map(function (d) { return "<td>" + f(d) + "</td>"; }).join(""); }
+    var n = 0; ds.forEach(function (d) { n = Math.max(n, d[7].length); });
+    var rows = [];
+    rows.push("<thead><tr><th></th>" + ds.map(function (d) { var s = A.schools[d[1]]; return '<th><span class="c-school">' + s[0] + '</span><span class="c-dept">' + d[2] + (d[3] ? " (" + d[3] + ")" : "") + '</span><button type="button" class="star on" data-astar="' + d[0] + (d[3] || "") + '" aria-label="移除 Remove">★</button></th>'; }).join("") + "</tr></thead>");
+    rows.push("<tr><th>" + TW.t("招生名額", "Places") + "</th>" + cell(function (d) { return '<strong class="num">' + d[4] + "</strong>"; }) + "</tr>");
+    rows.push("<tr><th>" + TW.t("檢定", "Thresholds") + "</th>" + cell(function (d) {
+      var x = []; d[5].forEach(function (r, j) { if (r != null) x.push(SUBJ[j] + " " + STDN[r]); }); if (d[6]) x.push("英聽 " + d[6]);
+      return x.join("<br>") || "—";
+    }) + "</tr>");
+    for (var i = 0; i < n; i++) (function (i) {
+      rows.push("<tr><th>" + TW.t("篩選順序 ", "Screening step ") + (i + 1) + "</th>" + cell(function (d) {
+        var st = d[7][i]; if (!st) return '<span class="muted">—</span>';
+        var subs = st[0].match(/數A|數B|國|英|社|自/g), you = 0;
+        for (var k = 0; k < subs.length; k++) { if (g[subs[k]] == null || isNaN(g[subs[k]])) { you = null; break; } you += g[subs[k]]; }
+        return st[0] + ' <strong class="num">' + st[1] + "</strong>" + (you == null ? "" : ' <span class="you"><span class="delta ' + (you >= st[1] ? "up" : "down") + '">' + TW.t("你 ", "you ") + you + "</span></span>");
+      }) + "</tr>");
+    })(i);
+    rows.push("<tr><th>" + TW.t("超額篩選", "Tie-break used") + "</th>" + cell(function (d) { return d[8] ? TW.t("有", "Yes") : TW.t("無", "No"); }) + "</tr>");
+    rows.push("<tr><th>" + TW.t("代碼", "Code") + "</th>" + cell(function (d) { return d[0]; }) + "</tr>");
+    t.innerHTML = rows.join("");
+  }
+  document.addEventListener("cmpchange", render);
+  document.addEventListener("langchange", render);
+  ADM.loadA(function (d) { A = d; render(); });
+})();
 """
 
 
@@ -447,6 +528,23 @@ def school_page(si, s):
     hi = max(vals) if vals else 0
     lo = min(vals) if vals else 0
     name = s["name"]
+    arows = [r for r in APPLY if CAC_SCHOOLS[r[1]][1] == name]
+    steps_html = lambda r: " → ".join(f'{e(a)} <b class="num">{m}</b>' for a, m in r[7]) or '<span class="muted">—</span>'
+    req_html = lambda r: " ".join(f'<span class="w">{k} {"頂前均後底"[x]}標</span>' for k, x in zip(["國", "英", "數A", "數B", "社", "自"], r[5]) if x is not None) + (f'<span class="w">英聽 {r[6]}</span>' if r[6] else "")
+    apply_rows = "".join(
+        f'<tr><td>{e(r[2])}{" (" + r[3] + ")" if r[3] else ""}<div class="ws">{req_html(r)}</div></td><td>{steps_html(r)}</td>'
+        f'<td class="num">{r[4]}</td><td><button type="button" class="star" data-astar="{r[0]}{r[3]}" aria-label="加入比較 Add to compare">☆</button></td></tr>'
+        for r in arows)
+    apply_card = f"""
+<div class="card">
+  <h2>{Z("個人申請第一階段篩選（115）", "Personal application, first-stage screening (2026)")}</h2>
+  <div class="table-scroll tall"><table class="school-table">
+    <thead><tr><th>{Z("系組・檢定", "Department · thresholds")}</th><th>{Z("篩選順序與最低級分", "Screening steps and minimums")}</th><th>{Z("名額", "Places")}</th><th></th></tr></thead>
+    <tbody>{apply_rows}</tbody>
+  </table></div>
+  <p class="hint">{Z("學測級分，依序篩選。數字由官方圖片辨識，請以甄選會原圖為準。", "GSAT points, screened in order. Read from the official images by OCR; the CAC image is authoritative.")}</p>
+</div>
+""" if arows else ""
     body = f"""
 <div class="card stat-row">
   <div><span class="stat">{len(ds)}</span>{Z("個分發系組", "departments")}</div>
@@ -460,7 +558,7 @@ def school_page(si, s):
   </table></div>
   <p class="hint">{Z("分數為加權總分，各系組採計科目與加權不同，不能直接互相比較高低。標 * 的系組 114 年採計科目或加權不同，兩年分數不能直接比較。", "Scores are weighted totals. Each department weights different subjects, so totals are not directly comparable across departments. * means the 2025 subjects or weights were different, so the two years are not directly comparable.")}</p>
 </div>
-"""
+{apply_card}"""
     page(f"school/{s['slug']}", f"{name} 分發入學最低錄取分數", f"{name}: admission cutoffs",
          f"{name} 115 學年度分發入學各系組最低錄取分數、採計科目與加權，並對照 114 年分數。資料來自大學考試入學分發委員會。",
          f"2026 (ROC 115) university admission cutoffs for every department at {name}, with subjects, weights and the 2025 comparison. Data from UAC.",
@@ -505,13 +603,13 @@ APPLY_BODY = f"""
 .dept.apply .step i {{ font-style: normal; margin-left: 6px; font-weight: 500; }}
 .dept.apply .step.up i {{ color: var(--safe); }} .dept.apply .step.down i {{ color: var(--reach); }} .dept.apply .step.eq i {{ color: var(--target); }}
 .dept.apply .w.ok {{ background: var(--safe-soft); color: var(--safe); }}
-.dept.apply {{ grid-template-columns: minmax(0, 1fr) auto auto; padding-right: 20px; }}
+.dept.apply {{ grid-template-columns: minmax(0, 1fr) auto auto; padding-right: 56px; }}
 .dept.apply .mine {{ min-width: 76px; }}
 .more-sp summary {{ cursor: pointer; font-weight: 500; }}
 .sp-list {{ list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }}
 .sp-list a {{ font-weight: 500; margin-right: 6px; }}
 .sp-list .w {{ display: inline-block; margin: 2px 4px 2px 0; }}
-@media (max-width: 640px) {{ .dept.apply {{ grid-template-columns: 1fr auto; padding-right: 16px; }} }}
+@media (max-width: 640px) {{ .dept.apply {{ grid-template-columns: 1fr auto; padding-right: 50px; }} }}
 </style>
 <form class="card scores" id="scores" autocomplete="off" onsubmit="return false">
   <div class="sec-head">
@@ -523,6 +621,12 @@ APPLY_BODY = f"""
     <p class="hint">{Z("和分發落點頁共用同一組成績，只存在你的瀏覽器。", "Shared with the admissions-round page and stored only in your browser")}</p>
   </div>
 </form>
+
+<section class="card" id="standing" hidden>
+  <h2>{Z("你在 115 學測的位置", "Where you stand on the 2026 GSAT")}</h2>
+  <div class="standing" id="standingList"></div>
+  <p class="hint" style="margin:16px 0 0">{Z("黃銅刻度由左到右是 115 學測的底標、後標、均標、前標、頂標", "Brass ticks mark the 2026 GSAT bottom, lower, mean, upper and top standards, left to right")}</p>
+</section>
 
 <section id="results" aria-live="polite">
   <div class="results-head">
@@ -538,6 +642,7 @@ APPLY_BODY = f"""
     <input id="rq" type="search" placeholder="篩選學校或科系 / Filter">
     <select id="rkind"><option value="">公私立 / Any</option><option value="pub">國立・市立 / Public</option><option value="pri">私立 / Private</option></select>
   </div>
+  <div class="chips" id="fchips"></div>{CHIP_CSS}
   <p class="empty" id="resEmpty">{Z("輸入學測成績後，這裡會列出 115 學年度個人申請第一階段篩選你可能通過的系組。", "Enter your GSAT scores to see which departments' 2026 first-stage screening you would likely have passed.")}</p>
   <p class="hint" id="resNote" hidden></p>
   <ol class="dept-list" id="resList"></ol>
@@ -565,7 +670,7 @@ APPLY_JS = r"""
 (function () {
   var form = document.getElementById("scores");
   var inputs = Array.prototype.slice.call(form.querySelectorAll("input,select"));
-  var KEY = "adm-scores", DATA = null, verdict = "all", limit = 60;
+  var KEY = "adm-scores", DATA = null, verdict = "all", limit = 60, fm = function () { return 0; };
   var SUBJ = ["國", "英", "數A", "數B", "社", "自"];
   var STDN = [["頂標", "Top"], ["前標", "Upper"], ["均標", "Mean"], ["後標", "Lower"], ["底標", "Bottom"]];
   var LABEL = { safe: ["通過", "Pass"], target: ["同分邊緣", "Tied"], reach: ["差一點", "Close"] };
@@ -628,18 +733,25 @@ APPLY_JS = r"""
       '<div class="ws">' + chk + '</div><div class="steps">' + steps + "</div></div>" +
       '<div class="d-score"><span class="lbl">' + TW.t("招生名額", "Places") + '</span><strong class="num">' + d[4] + "</strong>" +
       (d[8] ? '<span class="prev" title="' + TW.t("當年有同級分超額篩選", "Ties exceeded the quota that year") + '">' + TW.t("有超額篩選", "tie-break used") + "</span>" : "") + "</div>" +
-      '<div class="mine"><span class="pill ' + r.v + '">' + TW.t(LABEL[r.v][0], LABEL[r.v][1]) + "</span>" +
-      (r.v === "reach" ? '<span class="gap down">−' + r.gap + "</span>" : "") + "</div></li>";
+      '<div class="mine">' + (LABEL[r.v] ? '<span class="pill ' + r.v + '">' + TW.t(LABEL[r.v][0], LABEL[r.v][1]) + "</span>" : "") +
+      (r.v === "reach" ? '<span class="gap down">−' + r.gap + "</span>" : "") + "</div>" +
+      '<button type="button" class="star" data-astar="' + d[0] + (d[3] || "") + '" aria-label="' + TW.t("加入比較", "Add to compare") + '">☆</button></li>';
   }
   function standing(g) {
+    var out = "";
     inputs.forEach(function (i) {
       if (!i.dataset.g) return;
       var k = i.dataset.g, tag = form.querySelector('[data-std="' + k + '"]');
       if (g[k] == null) { tag.textContent = ""; tag.className = "std"; return; }
-      var idx = DATA.std[k].findIndex(function (x) { return g[k] >= x; });
-      tag.textContent = idx < 0 ? TW.t("未達底標", "Below bottom") : TW.t(STDN[idx][0], STDN[idx][1]);
-      tag.className = "std s" + (idx < 0 ? 5 : idx);
+      var st = DATA.std[k], idx = st.findIndex(function (x) { return g[k] >= x; });
+      var name = idx < 0 ? TW.t("未達底標", "Below bottom") : TW.t(STDN[idx][0], STDN[idx][1]);
+      tag.textContent = name; tag.className = "std s" + (idx < 0 ? 5 : idx);
+      out += '<div class="bar-row"><span class="bar-k">' + k + '</span><div class="bar"><i style="width:' + (g[k] / 15 * 100) + '%"></i>' +
+        st.map(function (x, j) { return '<b style="left:' + (x / 15 * 100) + '%" title="' + STDN[j][0] + " " + x + '"></b>'; }).join("") +
+        '</div><span class="bar-v">' + g[k] + " · " + name + "</span></div>";
     });
+    document.getElementById("standing").hidden = !out;
+    document.getElementById("standingList").innerHTML = out;
   }
   var lastSig = "";
   function render() {
@@ -654,21 +766,24 @@ APPLY_JS = r"""
     standing(g);
     var q = document.getElementById("rq").value.trim().toLowerCase(), kind = document.getElementById("rkind").value;
     var rows = [], missN = 0;
-    if (any) DATA.d.forEach(function (d) {
+    // without scores, list every department so students can browse by field
+    DATA.d.forEach(function (d) {
       var sch = DATA.schools[d[1]];
       if (kind && sch[1] !== kind) return;
       if (q && (sch[0] + d[2]).toLowerCase().indexOf(q) < 0) return;
-      var r = judge(d, g, ting);
-      if (r.v === "miss") { missN++; return; }
+      if (fm() && !(d[9] & fm())) return;
+      var r = judge(d, any ? g : {}, any ? ting : "");
+      if (!any) r = { v: "none", chk: r.chk, steps: r.steps || [], open: !d[7].length };
+      else if (r.v === "miss") { missN++; return; }
       if (r.v === "fail") return;
       var f = d[7][0], hard = f ? f[1] / (15 * split(f[0]).length) : 0;
       rows.push({ d: d, r: r, hard: hard });
     });
     var counts = { all: rows.length, safe: 0, target: 0, reach: 0 };
     rows.forEach(function (x) { counts[x.r.v]++; });
-    Array.prototype.forEach.call(document.querySelectorAll("#verdictSeg button"), function (b) { b.setAttribute("data-n", counts[b.dataset.v]); });
+    Array.prototype.forEach.call(document.querySelectorAll("#verdictSeg button"), function (b) { if (any) b.setAttribute("data-n", counts[b.dataset.v]); else b.removeAttribute("data-n"); });
     ADM.segMove(document.getElementById("verdictSeg"));
-    if (verdict !== "all") rows = rows.filter(function (x) { return x.r.v === verdict; });
+    if (any && verdict !== "all") rows = rows.filter(function (x) { return x.r.v === verdict; });
     var RANK = { safe: 0, target: 1, reach: 2 };
     // passes first, then ties, then near misses; most selective first within each
     rows.sort(function (a, b) { return RANK[a.r.v] - RANK[b.r.v] || b.hard - a.hard; });
@@ -680,6 +795,7 @@ APPLY_JS = r"""
     note.textContent = TW.t("另有 " + missN + " 個系組需要你還沒填的科目或英聽成績。", missN + " more departments need a subject or listening grade you have not entered.");
     document.getElementById("resList").innerHTML = rows.slice(0, limit).map(function (x) { return rowHtml(x.d, x.r); }).join("");
     document.getElementById("resMore").hidden = rows.length <= limit;
+    ADM.syncStars();
   }
   function renderSp() {
     var by = {};
@@ -702,7 +818,8 @@ APPLY_JS = r"""
   ["input", "change"].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.target.closest && (e.target.closest("#scores") || e.target.closest(".filters"))) { limit = 60; render(); } }); });
   document.addEventListener("langchange", function () { lastSig = ""; render(); });
   fetch((document.body.getAttribute("data-root") || "") + "assets/apply.json").then(function (r) { return r.json(); }).then(function (d) {
-    DATA = d; ADM.segMove(document.getElementById("verdictSeg")); renderSp(); render();
+    DATA = d; fm = ADM.chips(document.getElementById("fchips"), d.g, function () { limit = 60; lastSig = ""; render(); });
+    ADM.segMove(document.getElementById("verdictSeg")); renderSp(); render();
   });
 })();
 """

@@ -2,8 +2,9 @@
 
 Static GitHub Pages site: enter 學測 / 分科測驗 scores and compare them with the official
 分發入學 lowest admission scores (115 學年度, with 114 for comparison). Search departments,
-browse by university, and compare up to 4 side by side. A second page (`/apply/`) matches
-學測-only scores against 個人申請 first-stage thresholds (檢定, 英聽) and screening minimums. zh-TW default with an English toggle.
+browse by university, and compare up to 4 side by side. The home page matches
+學測-only scores against 個人申請 first-stage thresholds (檢定, 英聽) and screening minimums;
+the 分發 explorer is at `/admissions/` (`/apply/` redirects home). zh-TW default with an English toggle.
 
 Live: https://someone7414.github.io/taiwan-admissions/
 

@@ -202,7 +202,7 @@ HOME_BODY = score_inputs() + f"""
     <input id="rq" type="search" placeholder="篩選學校或科系 / Filter">
     <select id="rkind"><option value="">公私立 / Any</option><option value="pub">國立・市立 / Public</option><option value="pri">私立 / Private</option></select>
   </div>
-  <p class="empty" id="resEmpty">{Z("輸入分科測驗成績後，這裡會列出 115 年最低錄取分數在你分數附近的系組。分發入學每個系組都至少採計一科分科測驗。只有學測成績？看 <a href=\"apply/\">個人申請篩選落點</a>。", "Enter your Advanced Subjects Test scores to see departments whose 2026 cutoff is near your score. Every department in this round counts at least one Advanced Subjects Test subject. Only have GSAT scores? See <a href=\"apply/\">personal application screening</a>.")}</p>
+  <p class="empty" id="resEmpty">{Z("輸入分科測驗成績後，這裡會列出 115 年最低錄取分數在你分數附近的系組。分發入學每個系組都至少採計一科分科測驗。只有學測成績？看 <a href=\"../\">個人申請篩選落點</a>。", "Enter your Advanced Subjects Test scores to see departments whose 2026 cutoff is near your score. Every department in this round counts at least one Advanced Subjects Test subject. Only have GSAT scores? See <a href=\"../\">personal application screening</a>.")}</p>
   <ol class="dept-list" id="resList"></ol>
   <button type="button" class="btn ghost more-btn" id="resMore" hidden>{Z("顯示更多", "Show more")}</button>
 </section>
@@ -214,7 +214,7 @@ HOME_BODY = score_inputs() + f"""
     <li><span class="pill target">{Z("可上", "Likely")}</span> {Z("在最低錄取分數上下 2% 之內，看當年競爭。", "Within 2% either side of the cutoff. Depends on the year.")}</li>
     <li><span class="pill reach">{Z("衝刺", "Reach")}</span> {Z("低於最低錄取分數 2% 到 6%，值得放在志願前段試試。", "2% to 6% below the cutoff. Worth a high slot on your list.")}</li>
   </ul>
-  <p class="hint">{Z("這只是用去年結果做的估算，不代表今年一定錄取。請一併看 <a href=\"data/\">資料說明與限制</a>。", "This is an estimate from last year's results, not a promise. Read <a href=\"data/\">data notes and limits</a>.")}</p>
+  <p class="hint">{Z("這只是用去年結果做的估算，不代表今年一定錄取。請一併看 <a href=\"../data/\">資料說明與限制</a>。", "This is an estimate from last year's results, not a promise. Read <a href=\"../data/\">data notes and limits</a>.")}</p>
 </section>
 """
 
@@ -380,7 +380,7 @@ SEARCH_JS = r"""
 
 COMPARE_BODY = f"""
 <div class="card compare-card">
-  <p class="empty" id="cEmpty">{Z("還沒有加入任何系組。在<a href=\"../search/\">搜尋</a>或<a href=\"../\">落點結果</a>按 ☆ 加入，最多 4 個。", "Nothing to compare yet. Tap ☆ in <a href=\"../search/\">search</a> or <a href=\"../\">your results</a> to add up to 4.")}</p>
+  <p class="empty" id="cEmpty">{Z("還沒有加入任何系組。在<a href=\"../search/\">搜尋</a>或<a href=\"../admissions/\">分發落點</a>按 ☆ 加入，最多 4 個。", "Nothing to compare yet. Tap ☆ in <a href=\"../search/\">search</a> or <a href=\"../admissions/\">your results</a> to add up to 4.")}</p>
   <div class="table-scroll compare-scroll"><table class="compare" id="ctable"></table></div>
 </div>
 """
@@ -551,7 +551,7 @@ APPLY_BODY = f"""
     <li><span class="pill target">{Z("同分邊緣", "Tied")}</span> {Z("每個篩選順序都剛好等於最低級分，當年是否通過要看超額篩選。", "You equal the minimum at every step. Whether that passed depended on the tie rules that year.")}</li>
     <li><span class="pill reach">{Z("差一點", "Close")}</span> {Z("過了檢定，但在某個篩選順序差 1 到 2 級分。", "You meet the thresholds but fall 1 to 2 points short at one screening step.")}</li>
   </ul>
-  <p class="hint">{Z("篩選是依順序比較：高於該順序的最低級分就通過，等於就看下一個順序，低於就沒通過。這是 115 年的結果，今年的名額與報名人數不同，只能當參考。數字是從官方圖片辨識的，請看 <a href=\"../data/\">資料說明</a>。", "Screening goes step by step: above a step's minimum passes, equal moves to the next step, below fails. These are 2026 results; quotas and applicants change every year. Figures were read from the official images, see <a href=\"../data/\">data notes</a>.")}</p>
+  <p class="hint">{Z("篩選是依順序比較：高於該順序的最低級分就通過，等於就看下一個順序，低於就沒通過。這是 115 年的結果，今年的名額與報名人數不同，只能當參考。數字是從官方圖片辨識的，請看 <a href=\"data/\">資料說明</a>。", "Screening goes step by step: above a step's minimum passes, equal moves to the next step, below fails. These are 2026 results; quotas and applicants change every year. Figures were read from the official images, see <a href=\"data/\">data notes</a>.")}</p>
 </section>
 
 <details class="card more-sp" id="spBox">
@@ -707,10 +707,10 @@ APPLY_JS = r"""
 })();
 """
 
-page("apply", "學測個人申請篩選落點", "GSAT personal application screening",
-     f"只有學測成績也能查：對照 {N_APPLY} 個系組 115 學年度個人申請第一階段的檢定與篩選最低級分，看看你可能通過哪些系組。",
-     f"GSAT scores only: check {N_APPLY} departments' 2026 personal-application thresholds and first-stage screening minimums.",
-     APPLY_BODY, APPLY_JS, nav="apply")
+page("admissions", "分發入學落點分析", "Where can your scores get you?",
+     f"輸入學測與分科測驗成績，對照 {len(DEPTS)} 個系組的 115 學年度分發入學最低錄取分數，看看哪些科系穩上、可上或值得衝刺。",
+     f"Enter your GSAT and Advanced Subjects Test scores and compare them with the 2026 admission cutoffs of {len(DEPTS)} university departments in Taiwan.",
+     HOME_BODY, HOME_JS, nav="admissions")
 
 
 src_list = "".join(
@@ -782,7 +782,7 @@ page("privacy", "隱私權政策", "Privacy policy", "大學落點探索的隱�
 
 
 # ---------------------------------------------------------------- layout
-NAV = [("", "分發落點", "Admissions round"), ("apply", "個人申請", "Applications"), ("search", "搜尋", "Search"), ("compare", "比較", "Compare"),
+NAV = [("", "個人申請", "Applications"), ("admissions", "分發落點", "Admissions round"), ("search", "搜尋", "Search"), ("compare", "比較", "Compare"),
        ("school", "各校", "By university"), ("data", "資料說明", "Data & limits")]
 SISTERS = [("https://someone7414.github.io/taiwan-calculators/", "台灣生活計算機", "Taiwan calculators"),
            ("https://someone7414.github.io/taiwan-student-deals/", "台灣學生優惠大全", "Student discounts"),
@@ -798,7 +798,7 @@ def layout(p):
         f'<a href="{prefix}{s + "/" if s else ""}"{" aria-current=page" if (s == cur and (s or is_home)) else ""}>{Z(zh, en)}'
         f'{"<span class=cmp-n data-cmp-count></span>" if s == "compare" else ""}</a>' for s, zh, en in NAV)
     url = CONFIG["site_url"] + (p["slug"] + "/" if p["slug"] else "")
-    title = f'{p["title_zh"]} | {SITE_ZH}' if not is_home else f"{SITE_ZH}：分科・學測落點分析與最低錄取分數 | {SITE_EN}"
+    title = f'{p["title_zh"]} | {SITE_ZH}' if not is_home else f"{SITE_ZH}：學測個人申請篩選與分科落點分析 | {SITE_EN}"
     adsense_head = (
         f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={CONFIG["adsense_client"]}" crossorigin="anonymous"></script>'
         if CONFIG["adsense_client"] else "<!-- AdSense: set adsense_client in _build/build.py once approved -->")
@@ -870,15 +870,22 @@ def layout(p):
 
 def main():
     write_data()
-    home = dict(slug="", kind="home", title_zh="分發入學落點分析", title_en="Where can your scores get you?",
-                desc_zh=f"輸入學測與分科測驗成績，對照 {len(DEPTS)} 個系組的 115 學年度分發入學最低錄取分數，看看哪些科系穩上、可上或值得衝刺。",
-                desc_en=f"Enter your GSAT and Advanced Subjects Test scores and compare them with the 2026 admission cutoffs of {len(DEPTS)} university departments in Taiwan.",
-                body=HOME_BODY, script=HOME_JS)
+    home = dict(slug="", kind="home", title_zh="學測個人申請篩選落點", title_en="GSAT personal application screening",
+                desc_zh=f"只有學測成績也能查：對照 {N_APPLY} 個系組 115 學年度個人申請第一階段的檢定與篩選最低級分，看看你可能通過哪些系組。",
+                desc_en=f"GSAT scores only: check {N_APPLY} departments' 2026 personal-application thresholds and first-stage screening minimums.",
+                body=APPLY_BODY, script=APPLY_JS)
     for p in [home] + PAGES:
         d = os.path.join(ROOT, p["slug"])
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:
             f.write(layout(p))
+    # the 個人申請 checker lived at /apply/ before it became the home page
+    os.makedirs(os.path.join(ROOT, "apply"), exist_ok=True)
+    with open(os.path.join(ROOT, "apply", "index.html"), "w", encoding="utf-8") as f:
+        f.write(f'<!DOCTYPE html>\n<html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>{SITE_ZH}</title>'
+                f'<link rel="canonical" href="{CONFIG["site_url"]}"><meta name="robots" content="noindex">'
+                '<meta http-equiv="refresh" content="0; url=../"><script>location.replace("../" + location.search + location.hash)</script>'
+                '</head><body><p><a href="../">個人申請篩選落點 / Personal application screening</a></p></body></html>\n')
     urls = [CONFIG["site_url"]] + [CONFIG["site_url"] + p["slug"] + "/" for p in PAGES]
     with open(os.path.join(ROOT, "sitemap.xml"), "w", encoding="utf-8") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')

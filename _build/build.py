@@ -76,6 +76,26 @@ for r in RAW["y115"]:
     })
 SCHOOLS = [{"name": s, "kind": kind_of(s), "slug": f"{i + 1:03d}"} for i, s in enumerate(schools)]
 
+# 個人申請 first-stage screening, OCR'd from the CAC result images (see "method" in _build/cac_apply.json)
+with open(os.path.join(HERE, "cac_apply.json"), encoding="utf-8") as f:
+    CAC = json.load(f)
+with open(os.path.join(HERE, "cac_names.json"), encoding="utf-8") as f:
+    CAC_NAMES = json.load(f)  # {"schools": [[code, name]], "names": {dept code: name}}
+CAC_SCHOOLS = CAC_NAMES["schools"]
+CAC_SI = {c: i for i, (c, _) in enumerate(CAC_SCHOOLS)}
+STD_IDX = {"頂": 0, "前": 1, "均": 2, "後": 3, "底": 4}
+
+
+def cac_row(code, gender, quota, req, steps, over):
+    return [code, CAC_SI[code[:3]], CAC_NAMES["names"][code], gender, quota,
+            [STD_IDX.get(x) for x in req[:6]], "" if req[6] == "-" else req[6],
+            [[re.match(r"(\D+)(\d+)$", t).group(1), int(re.match(r"(\D+)(\d+)$", t).group(2))] for t in steps.split()],
+            over]
+
+
+APPLY = [cac_row(*r) for r in CAC["rows"]]
+APPLY_SP = [[c, CAC_SI[c[:3]], CAC_NAMES["names"][c], why] for c, why in CAC["special"]]
+
 
 def write_data():
     os.makedirs(os.path.join(ROOT, "assets"), exist_ok=True)
@@ -89,6 +109,14 @@ def write_data():
     }
     with open(os.path.join(ROOT, "assets", "data.json"), "w", encoding="utf-8") as f:
         json.dump(compact, f, ensure_ascii=False, separators=(",", ":"))
+    apply = {
+        "v": DATA_CHECKED,
+        "schools": [[name, kind_of(name), code] for code, name in CAC_SCHOOLS],
+        # code, school index, dept, gender, quota, 檢定 per 國英數A數B社自 (0 頂 … 4 底, null none), 英聽, [[subjects, min]], 超額篩選
+        "d": APPLY, "sp": APPLY_SP, "std": GSAT_STD,
+    }
+    with open(os.path.join(ROOT, "assets", "apply.json"), "w", encoding="utf-8") as f:
+        json.dump(apply, f, ensure_ascii=False, separators=(",", ":"))
 
 
 def e(s):
@@ -174,7 +202,7 @@ HOME_BODY = score_inputs() + f"""
     <input id="rq" type="search" placeholder="篩選學校或科系 / Filter">
     <select id="rkind"><option value="">公私立 / Any</option><option value="pub">國立・市立 / Public</option><option value="pri">私立 / Private</option></select>
   </div>
-  <p class="empty" id="resEmpty">{Z("輸入分科測驗成績後，這裡會列出 115 年最低錄取分數在你分數附近的系組。分發入學每個系組都至少採計一科分科測驗。", "Enter your Advanced Subjects Test scores to see departments whose 2026 cutoff is near your score. Every department in this round counts at least one Advanced Subjects Test subject.")}</p>
+  <p class="empty" id="resEmpty">{Z("輸入分科測驗成績後，這裡會列出 115 年最低錄取分數在你分數附近的系組。分發入學每個系組都至少採計一科分科測驗。只有學測成績？看 <a href=\"apply/\">個人申請篩選落點</a>。", "Enter your Advanced Subjects Test scores to see departments whose 2026 cutoff is near your score. Every department in this round counts at least one Advanced Subjects Test subject. Only have GSAT scores? See <a href=\"apply/\">personal application screening</a>.")}</p>
   <ol class="dept-list" id="resList"></ol>
   <button type="button" class="btn ghost more-btn" id="resMore" hidden>{Z("顯示更多", "Show more")}</button>
 </section>
@@ -223,7 +251,8 @@ HOME_JS = r"""
     return { sc: sc, est: est };
   }
   function save() {
-    var o = {}; inputs.forEach(function (i) { if (i.value !== "") o[i.id] = i.value; });
+    var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
+    inputs.forEach(function (i) { if (i.value !== "") o[i.id] = i.value; else delete o[i.id]; });
     try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
   }
   function standing() {
@@ -459,6 +488,231 @@ page("compare", "系組比較", "Compare departments",
      "Compare up to 4 departments side by side: cutoffs, year-over-year change, subjects, weights and your own weighted total.",
      COMPARE_BODY, COMPARE_JS, nav="compare")
 
+# ---------------------------------------------------------------- 個人申請 page
+APPLY_FIELDS = "".join(
+    f'<div class="field"><label for="g-{k}">{Z(zh, en)}</label>'
+    f'<input id="g-{k}" data-g="{k}" type="number" inputmode="numeric" min="0" max="15" step="1" placeholder="0–15">'
+    f'<span class="std" data-std="{k}"></span></div>' for k, zh, en in GSAT) + (
+    f'<div class="field"><label for="ting">{Z("英聽", "English listening")}</label>'
+    '<select id="ting" data-ting="1"><option value="">未填 / —</option><option value="A">A</option>'
+    '<option value="B">B</option><option value="C">C</option><option value="F">F</option></select></div>')
+N_APPLY = len({r[0] for r in APPLY})
+APPLY_BODY = f"""
+<style>
+.dept.apply .steps {{ display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: .8rem; color: var(--muted); }}
+.dept.apply .step small {{ display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; margin-right: 4px; border-radius: 4px; background: var(--fill); font-size: .7rem; }}
+.dept.apply .step b {{ color: var(--ink); font-weight: 600; }}
+.dept.apply .step i {{ font-style: normal; margin-left: 6px; font-weight: 500; }}
+.dept.apply .step.up i {{ color: var(--safe); }} .dept.apply .step.down i {{ color: var(--reach); }} .dept.apply .step.eq i {{ color: var(--target); }}
+.dept.apply .w.ok {{ background: var(--safe-soft); color: var(--safe); }}
+.dept.apply {{ grid-template-columns: minmax(0, 1fr) auto auto; padding-right: 20px; }}
+.dept.apply .mine {{ min-width: 76px; }}
+.more-sp summary {{ cursor: pointer; font-weight: 500; }}
+.sp-list {{ list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }}
+.sp-list a {{ font-weight: 500; margin-right: 6px; }}
+.sp-list .w {{ display: inline-block; margin: 2px 4px 2px 0; }}
+@media (max-width: 640px) {{ .dept.apply {{ grid-template-columns: 1fr auto; padding-right: 16px; }} }}
+</style>
+<form class="card scores" id="scores" autocomplete="off" onsubmit="return false">
+  <div class="sec-head">
+    <h2>{Z("學測成績", "GSAT scores")} <small>{Z("15 級分", "15-point scale")}</small></h2>
+  </div>
+  <div class="fields">{APPLY_FIELDS}</div>
+  <div class="form-foot">
+    <button type="button" class="btn ghost" id="clear">{Z("清除", "Clear")}</button>
+    <p class="hint">{Z("和分發落點頁共用同一組成績，只存在你的瀏覽器。", "Shared with the admissions-round page and stored only in your browser")}</p>
+  </div>
+</form>
+
+<section id="results" aria-live="polite">
+  <div class="results-head">
+    <h2>{Z("第一階段篩選落點", "First-stage screening")}</h2>
+    <div class="seg" role="tablist" id="verdictSeg">
+      <button type="button" role="tab" aria-selected="true" data-v="all">{Z("全部", "All")}</button>
+      <button type="button" role="tab" aria-selected="false" data-v="safe">{Z("通過", "Pass")}</button>
+      <button type="button" role="tab" aria-selected="false" data-v="target">{Z("同分邊緣", "Tied")}</button>
+      <button type="button" role="tab" aria-selected="false" data-v="reach">{Z("差一點", "Close")}</button>
+    </div>
+  </div>
+  <div class="filters">
+    <input id="rq" type="search" placeholder="篩選學校或科系 / Filter">
+    <select id="rkind"><option value="">公私立 / Any</option><option value="pub">國立・市立 / Public</option><option value="pri">私立 / Private</option></select>
+  </div>
+  <p class="empty" id="resEmpty">{Z("輸入學測成績後，這裡會列出 115 學年度個人申請第一階段篩選你可能通過的系組。", "Enter your GSAT scores to see which departments' 2026 first-stage screening you would likely have passed.")}</p>
+  <p class="hint" id="resNote" hidden></p>
+  <ol class="dept-list" id="resList"></ol>
+  <button type="button" class="btn ghost more-btn" id="resMore" hidden>{Z("顯示更多", "Show more")}</button>
+</section>
+
+<section class="card legend">
+  <h2>{Z("怎麼判斷", "How the labels work")}</h2>
+  <ul>
+    <li><span class="pill safe">{Z("通過", "Pass")}</span> {Z("你過了檢定，而且在某個篩選順序上高於當年的最低級分。", "You meet every threshold and beat the published minimum at some screening step.")}</li>
+    <li><span class="pill target">{Z("同分邊緣", "Tied")}</span> {Z("每個篩選順序都剛好等於最低級分，當年是否通過要看超額篩選。", "You equal the minimum at every step. Whether that passed depended on the tie rules that year.")}</li>
+    <li><span class="pill reach">{Z("差一點", "Close")}</span> {Z("過了檢定，但在某個篩選順序差 1 到 2 級分。", "You meet the thresholds but fall 1 to 2 points short at one screening step.")}</li>
+  </ul>
+  <p class="hint">{Z("篩選是依順序比較：高於該順序的最低級分就通過，等於就看下一個順序，低於就沒通過。這是 115 年的結果，今年的名額與報名人數不同，只能當參考。數字是從官方圖片辨識的，請看 <a href=\"../data/\">資料說明</a>。", "Screening goes step by step: above a step's minimum passes, equal moves to the next step, below fails. These are 2026 results; quotas and applicants change every year. Figures were read from the official images, see <a href=\"../data/\">data notes</a>.")}</p>
+</section>
+
+<details class="card more-sp" id="spBox">
+  <summary>{Z(f"另有 {len(APPLY_SP)} 個需要 APCS 或術科的系組沒有列入", f"{len(APPLY_SP)} departments that need APCS or practical exams are not matched")}</summary>
+  <p class="hint">{Z("這些系組的篩選表格式不同（APCS 成績、術科主修等），請直接看各校的官方篩選結果圖。", "Their screening tables use APCS scores or practical-exam majors, so check each school's official results image.")}</p>
+  <ul class="sp-list" id="spList"></ul>
+</details>
+"""
+
+APPLY_JS = r"""
+(function () {
+  var form = document.getElementById("scores");
+  var inputs = Array.prototype.slice.call(form.querySelectorAll("input,select"));
+  var KEY = "adm-scores", DATA = null, verdict = "all", limit = 60;
+  var SUBJ = ["國", "英", "數A", "數B", "社", "自"];
+  var STDN = [["頂標", "Top"], ["前標", "Upper"], ["均標", "Mean"], ["後標", "Lower"], ["底標", "Bottom"]];
+  var LABEL = { safe: ["通過", "Pass"], target: ["同分邊緣", "Tied"], reach: ["差一點", "Close"] };
+  var PICT = "https://www.cac.edu.tw/cacportal/apply_his_report/115/115_sieve_standard/report/pict/";
+  function store() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } }
+  var s0 = store(); inputs.forEach(function (i) { if (s0[i.id] != null) i.value = s0[i.id]; });
+  function save() {
+    var o = store(); inputs.forEach(function (i) { if (i.value !== "") o[i.id] = i.value; else delete o[i.id]; });
+    try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
+  }
+  function val(i) {
+    var v = parseFloat(i.value); if (i.value === "" || isNaN(v)) return null;
+    if (v > 15) { i.value = 15; v = 15; } if (v < 0) { i.value = 0; v = 0; } return Math.round(v);
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function split(s) { return s.match(/數A|數B|國|英|社|自/g); }
+  // One department: threshold checks, then screening steps in order.
+  function judge(d, g, ting) {
+    var miss = false, chk = [];
+    for (var j = 0; j < 6; j++) {
+      var req = d[5][j]; if (req == null) continue;
+      var k = SUBJ[j], need = DATA.std[k][req], ok = g[k] == null ? null : g[k] >= need;
+      if (ok === null) miss = true;
+      chk.push({ k: k, req: req, ok: ok });
+    }
+    if (d[6]) {
+      var ok2 = !ting ? null : "ABCF".indexOf(ting) <= "ABCF".indexOf(d[6]);
+      if (ok2 === null) miss = true;
+      chk.push({ k: "英聽", req: d[6], ok: ok2 });
+    }
+    if (chk.some(function (c) { return c.ok === false; })) return { v: "fail", chk: chk };
+    var steps = [], res = null, gap = 0;
+    for (var i = 0; i < d[7].length; i++) {
+      var subs = split(d[7][i][0]), m = d[7][i][1], sum = 0;
+      for (var t = 0; t < subs.length; t++) { if (g[subs[t]] == null) { miss = true; sum = null; break; } sum += g[subs[t]]; }
+      steps.push({ s: d[7][i][0], m: m, you: sum });
+      if (res) continue;
+      if (sum == null) { res = "miss"; continue; }
+      if (sum > m) res = "pass"; else if (sum < m) { res = "fail"; gap = m - sum; }
+    }
+    if (res === "miss" || (miss && res !== "fail")) return { v: "miss", chk: chk, steps: steps };
+    var v = res === "pass" || !steps.length ? "safe" : res === "fail" ? (gap <= 2 ? "reach" : "fail") : "target";
+    return { v: v, chk: chk, steps: steps, gap: gap, open: !steps.length };
+  }
+  function rowHtml(d, r) {
+    var s = DATA.schools[d[1]];
+    var chk = r.chk.map(function (c) {
+      var name = c.k === "英聽" ? TW.t("英聽 ", "Listening ") + c.req : c.k + " " + TW.t(STDN[c.req][0], STDN[c.req][1]);
+      return '<span class="w' + (c.ok ? " ok" : "") + '">' + name + "</span>";
+    }).join("") || '<span class="w">' + TW.t("無檢定", "No thresholds") + "</span>";
+    var steps = r.open ? '<span class="muted">' + TW.t("115 年未篩選，過檢定即可", "No screening in 2026; thresholds only") + "</span>" :
+      r.steps.map(function (x, i) {
+        var cls = x.you == null ? "" : x.you > x.m ? " up" : x.you < x.m ? " down" : " eq";
+        return '<span class="step' + cls + '"><small>' + (i + 1) + "</small>" + x.s + " <b class=\"num\">" + x.m + "</b>" +
+          (x.you == null ? "" : '<i class="num">' + TW.t("你 ", "you ") + x.you + "</i>") + "</span>";
+      }).join("");
+    return '<li class="dept apply v-' + r.v + '">' +
+      '<div class="d-main"><a class="d-school" href="' + PICT + s[2] + '.png" target="_blank" rel="noopener" title="' + TW.t("官方篩選結果圖", "Official results image") + '">' + esc(s[0]) + "</a>" +
+      '<span class="d-name">' + esc(d[2]) + (d[3] ? ' <span class="w">' + TW.t(d[3], d[3] === "男" ? "Male" : "Female") + "</span>" : "") + "</span>" +
+      '<div class="ws">' + chk + '</div><div class="steps">' + steps + "</div></div>" +
+      '<div class="d-score"><span class="lbl">' + TW.t("招生名額", "Places") + '</span><strong class="num">' + d[4] + "</strong>" +
+      (d[8] ? '<span class="prev" title="' + TW.t("當年有同級分超額篩選", "Ties exceeded the quota that year") + '">' + TW.t("有超額篩選", "tie-break used") + "</span>" : "") + "</div>" +
+      '<div class="mine"><span class="pill ' + r.v + '">' + TW.t(LABEL[r.v][0], LABEL[r.v][1]) + "</span>" +
+      (r.v === "reach" ? '<span class="gap down">−' + r.gap + "</span>" : "") + "</div></li>";
+  }
+  function standing(g) {
+    inputs.forEach(function (i) {
+      if (!i.dataset.g) return;
+      var k = i.dataset.g, tag = form.querySelector('[data-std="' + k + '"]');
+      if (g[k] == null) { tag.textContent = ""; tag.className = "std"; return; }
+      var idx = DATA.std[k].findIndex(function (x) { return g[k] >= x; });
+      tag.textContent = idx < 0 ? TW.t("未達底標", "Below bottom") : TW.t(STDN[idx][0], STDN[idx][1]);
+      tag.className = "std s" + (idx < 0 ? 5 : idx);
+    });
+  }
+  var lastSig = "";
+  function render() {
+    if (!DATA) return;
+    var sig = inputs.map(function (i) { return i.value; }).join(",") + "|" + document.getElementById("rq").value + "|" +
+      document.getElementById("rkind").value + "|" + verdict + "|" + limit + "|" + TW.lang();
+    if (sig === lastSig) return;
+    lastSig = sig; save();
+    var g = {}, any = false;
+    inputs.forEach(function (i) { if (i.dataset.g) { var v = val(i); if (v != null) { g[i.dataset.g] = v; any = true; } } });
+    var ting = document.getElementById("ting").value;
+    standing(g);
+    var q = document.getElementById("rq").value.trim().toLowerCase(), kind = document.getElementById("rkind").value;
+    var rows = [], missN = 0;
+    if (any) DATA.d.forEach(function (d) {
+      var sch = DATA.schools[d[1]];
+      if (kind && sch[1] !== kind) return;
+      if (q && (sch[0] + d[2]).toLowerCase().indexOf(q) < 0) return;
+      var r = judge(d, g, ting);
+      if (r.v === "miss") { missN++; return; }
+      if (r.v === "fail") return;
+      var f = d[7][0], hard = f ? f[1] / (15 * split(f[0]).length) : 0;
+      rows.push({ d: d, r: r, hard: hard });
+    });
+    var counts = { all: rows.length, safe: 0, target: 0, reach: 0 };
+    rows.forEach(function (x) { counts[x.r.v]++; });
+    Array.prototype.forEach.call(document.querySelectorAll("#verdictSeg button"), function (b) { b.setAttribute("data-n", counts[b.dataset.v]); });
+    ADM.segMove(document.getElementById("verdictSeg"));
+    if (verdict !== "all") rows = rows.filter(function (x) { return x.r.v === verdict; });
+    var RANK = { safe: 0, target: 1, reach: 2 };
+    // passes first, then ties, then near misses; most selective first within each
+    rows.sort(function (a, b) { return RANK[a.r.v] - RANK[b.r.v] || b.hard - a.hard; });
+    var empty = document.getElementById("resEmpty"), note = document.getElementById("resNote");
+    if (!empty.dataset.orig) empty.dataset.orig = empty.innerHTML;
+    empty.hidden = any && rows.length > 0;
+    empty.innerHTML = any && !rows.length ? TW.t("沒有符合的系組。試著放寬篩選，或補上更多科目的成績。", "No departments match. Loosen the filters or add more subjects.") : empty.dataset.orig;
+    note.hidden = !(any && missN);
+    note.textContent = TW.t("另有 " + missN + " 個系組需要你還沒填的科目或英聽成績。", missN + " more departments need a subject or listening grade you have not entered.");
+    document.getElementById("resList").innerHTML = rows.slice(0, limit).map(function (x) { return rowHtml(x.d, x.r); }).join("");
+    document.getElementById("resMore").hidden = rows.length <= limit;
+  }
+  function renderSp() {
+    var by = {};
+    DATA.sp.forEach(function (x) { (by[x[1]] = by[x[1]] || []).push(x); });
+    document.getElementById("spList").innerHTML = Object.keys(by).map(function (si) {
+      var s = DATA.schools[si];
+      return '<li><a href="' + PICT + s[2] + '.png" target="_blank" rel="noopener">' + esc(s[0]) + "</a> " +
+        by[si].map(function (x) { return '<span class="w">' + esc(x[2]) + "</span>"; }).join("") + "</li>";
+    }).join("");
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("#verdictSeg button"), function (b) {
+    b.addEventListener("click", function () {
+      verdict = b.dataset.v; limit = 60;
+      Array.prototype.forEach.call(document.querySelectorAll("#verdictSeg button"), function (x) { x.setAttribute("aria-selected", x === b); });
+      ADM.segMove(document.getElementById("verdictSeg")); render();
+    });
+  });
+  document.getElementById("resMore").addEventListener("click", function () { limit += 60; render(); });
+  document.getElementById("clear").addEventListener("click", function () { inputs.forEach(function (i) { i.value = ""; }); render(); });
+  ["input", "change"].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.target.closest && (e.target.closest("#scores") || e.target.closest(".filters"))) { limit = 60; render(); } }); });
+  document.addEventListener("langchange", function () { lastSig = ""; render(); });
+  fetch((document.body.getAttribute("data-root") || "") + "assets/apply.json").then(function (r) { return r.json(); }).then(function (d) {
+    DATA = d; ADM.segMove(document.getElementById("verdictSeg")); renderSp(); render();
+  });
+})();
+"""
+
+page("apply", "學測個人申請篩選落點", "GSAT personal application screening",
+     f"只有學測成績也能查：對照 {N_APPLY} 個系組 115 學年度個人申請第一階段的檢定與篩選最低級分，看看你可能通過哪些系組。",
+     f"GSAT scores only: check {N_APPLY} departments' 2026 personal-application thresholds and first-stage screening minimums.",
+     APPLY_BODY, APPLY_JS, nav="apply")
+
+
 src_list = "".join(
     f'<li><a href="{u}" rel="noopener" target="_blank">{Z(e(zh), e(en))}</a><span class="hint">{e(org)}</span></li>'
     for zh, en, org, u in SOURCES)
@@ -473,13 +727,17 @@ page("data", "資料來源與限制", "Data sources and limits",
   <h2>{Z("怎麼計算", "How the estimate works")}</h2>
   <p lang="zh-Hant">分發入學以 60 級分制計分：學測與分科測驗各科的 60 級分乘上系組的加權後加總，就是加權總分。本站把你的加權總分和該系組 115 學年度的「普通生最低錄取分數」比較。學測若只填 15 級分，會以「級分 × 4 − 2」估算 60 級分；實際 60 級分是由原始分數換算，可能差 ±2 級分，請盡量填入成績單上的 60 級分。</p>
   <p lang="en">The admissions round scores every subject on a 60-point scale. Each subject score is multiplied by the department's weight and summed into a weighted total. We compare your weighted total with the department's 2026 lowest admitted score for regular applicants. If you only give 15-point GSAT scores, we estimate 60-point scores as 4 × score − 2. Real 60-point scores come from your raw marks and can differ by about ±2, so use the 60-point scores from your score report when you can.</p>
+  <h2>{Z("個人申請資料怎麼來的", "How the personal-application data was made")}</h2>
+  <p lang="zh-Hant">甄選會把 115 學年度各校的篩選結果公布成每校一張圖片。我們把圖片切成表格儲存格，把每個字形和已確認的字形比對（共 111,493 個字形，每一個都明確對到唯一的字，沒有模稜兩可的），再檢查：{N_APPLY} 個校系代碼全部對得上甄選會的校系名單、每個篩選級分都在合理範圍內、並抽樣和原圖逐格核對。即使如此，辨識仍可能出錯，報名前請以各校的官方原圖為準（每個系組的學校名稱都連到該校原圖）。</p>
+  <p lang="en">CAC published each university's 2026 screening results as a single image. We cut the images into table cells and matched every glyph against verified glyph shapes (111,493 glyphs, each matching exactly one character with a clear margin). We then checked that all {N_APPLY} department codes match CAC's department list, that every minimum is within the possible range, and compared sampled rows cell by cell with the original images. Mistakes are still possible, so check the official image before you apply. Each school name in the results links to its image.</p>
   <h2>{Z("這個工具做不到的事", "What this tool cannot tell you")}</h2>
   <ul lang="zh-Hant">
     <li>最低錄取分數每年都會變：名額、考題難度、熱門程度都會影響。去年的分數只能當參考。</li>
     <li>沒有檢查學測「檢定」標準、英聽門檻、各採計組合的「最低登記標準」、術科、性別限制與特種生加分。這些條件不符合就不會被分發，請看招生簡章的校系分則。</li>
     <li>採計術科的系組不在落點結果中（仍可在搜尋中查看）。</li>
     <li>同分參酌只列出官方公告的內容，沒有納入計算。</li>
-    <li>個人申請的第一階段篩選結果，官方只以圖片公布，本站目前沒有收錄，請到大學甄選入學委員會查看（連結在上方）。</li>
+    <li>個人申請的檢定與篩選最低級分，官方只以圖片公布。本站用文字辨識（OCR）轉成資料，做法見上方說明；需要 APCS 或術科的 {len(APPLY_SP)} 個系組沒有收錄。</li>
+    <li>個人申請落點只看第一階段（學測）。第二階段的指定項目甄試、書審與面試無法預測。</li>
     <li>114 年分數是用「學校＋系組名稱」對照的；系組更名或改組的 {len(DEPTS) - sum(1 for d in DEPTS if d["min114"] is not None)} 個系組沒有 114 年資料。</li>
     <li>本站與大考中心、甄選會、考分會沒有任何關係。</li>
   </ul>
@@ -488,7 +746,8 @@ page("data", "資料來源與限制", "Data sources and limits",
     <li>We do not check GSAT qualification thresholds, the English listening requirement, the minimum registration score for each subject combination, practical exams, gender limits or special-status bonuses. Failing any of these means you will not be placed, so read each department's rules in the official handbook.</li>
     <li>Departments that count a practical exam are left out of the score match (you can still find them in search).</li>
     <li>Tie-break rules are shown as published but are not used in the calculation.</li>
-    <li>Personal-application first-stage screening results are published only as images, so they are not included yet. See the CAC link above.</li>
+    <li>Personal-application thresholds and screening minimums are published only as images. We turned them into data with OCR (see above). {len(APPLY_SP)} departments that need APCS or practical exams are not included.</li>
+    <li>The personal-application match covers the first stage (GSAT) only. Second-stage portfolios, interviews and tests cannot be predicted.</li>
     <li>2025 cutoffs are matched by school and department name. {len(DEPTS) - sum(1 for d in DEPTS if d["min114"] is not None)} departments that were renamed or reorganised have no 2025 figure.</li>
     <li>This site is not affiliated with CEEC, CAC or UAC.</li>
   </ul>
@@ -523,7 +782,7 @@ page("privacy", "隱私權政策", "Privacy policy", "大學落點探索的隱�
 
 
 # ---------------------------------------------------------------- layout
-NAV = [("", "落點", "Your matches"), ("search", "搜尋", "Search"), ("compare", "比較", "Compare"),
+NAV = [("", "分發落點", "Admissions round"), ("apply", "個人申請", "Applications"), ("search", "搜尋", "Search"), ("compare", "比較", "Compare"),
        ("school", "各校", "By university"), ("data", "資料說明", "Data & limits")]
 SISTERS = [("https://someone7414.github.io/taiwan-calculators/", "台灣生活計算機", "Taiwan calculators"),
            ("https://someone7414.github.io/taiwan-student-deals/", "台灣學生優惠大全", "Student discounts"),
